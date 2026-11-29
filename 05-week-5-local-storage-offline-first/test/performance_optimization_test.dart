@@ -85,89 +85,99 @@ class CountingHttpAdapter implements HttpClientAdapter {
 
 void main() {
   group('Week 11 Performance Optimization Tests', () {
-    testWidgets('NotesTab memakai ListView.builder (lazy loading) untuk 200 catatan', (
-      tester,
-    ) async {
-      final notes = List.generate(
-        200,
-        (i) => Note(
-          id: i + 1,
-          title: 'Catatan #$i',
-          body: 'Isi catatan ke-$i',
-          updatedAt: DateTime(2026, 11, 15),
-        ),
-      );
-      final repo = LargeNoteRepository(notes);
+    testWidgets(
+      'NotesTab memakai ListView.builder (lazy loading) untuk 200 catatan',
+      (tester) async {
+        final notes = List.generate(
+          200,
+          (i) => Note(
+            id: i + 1,
+            title: 'Catatan #$i',
+            body: 'Isi catatan ke-$i',
+            updatedAt: DateTime(2026, 11, 15),
+          ),
+        );
+        final repo = LargeNoteRepository(notes);
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [noteRepositoryProvider.overrideWithValue(repo)],
-          child: const MaterialApp(home: NotesTab()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [noteRepositoryProvider.overrideWithValue(repo)],
+            child: const MaterialApp(home: NotesTab()),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Hanya item di sekitar viewport yang dibangun (< 30 dari 200 total).
-      final builtTiles = tester.widgetList<NoteTile>(find.byType(NoteTile));
-      expect(builtTiles.length, lessThan(30));
-      expect(find.byType(ListView), findsOneWidget);
-    });
+        // Hanya item di sekitar viewport yang dibangun (< 30 dari 200 total).
+        final builtTiles = tester.widgetList<NoteTile>(find.byType(NoteTile));
+        expect(builtTiles.length, lessThan(30));
+        expect(find.byType(ListView), findsOneWidget);
+      },
+    );
 
-    test('TtlCacheInterceptor mengembalikan cache pada request berulang', () async {
-      final adapter = CountingHttpAdapter();
-      final cacheInterceptor = TtlCacheInterceptor(
-        ttl: const Duration(seconds: 60),
-      );
-      final dio = Dio(BaseOptions(baseUrl: 'https://example.com'))
-        ..httpClientAdapter = adapter
-        ..interceptors.add(cacheInterceptor);
+    test(
+      'TtlCacheInterceptor mengembalikan cache pada request berulang',
+      () async {
+        final adapter = CountingHttpAdapter();
+        final cacheInterceptor = TtlCacheInterceptor(
+          ttl: const Duration(seconds: 60),
+        );
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.com'))
+          ..httpClientAdapter = adapter
+          ..interceptors.add(cacheInterceptor);
 
-      final first = await dio.get<List<dynamic>>('/posts');
-      final second = await dio.get<List<dynamic>>('/posts');
+        final first = await dio.get<List<dynamic>>('/posts');
+        final second = await dio.get<List<dynamic>>('/posts');
 
-      expect(first.statusCode, 200);
-      expect(second.statusCode, 200);
-      expect(adapter.callCount, 1);
-      expect(cacheInterceptor.missCount, 1);
-      expect(cacheInterceptor.hitCount, 1);
-    });
+        expect(first.statusCode, 200);
+        expect(second.statusCode, 200);
+        expect(adapter.callCount, 1);
+        expect(cacheInterceptor.missCount, 1);
+        expect(cacheInterceptor.hitCount, 1);
+      },
+    );
 
-    test('RetryInterceptor melakukan retry otomatis saat timeout sementara', () async {
-      final adapter = CountingHttpAdapter(failFirstAttempt: true);
-      final dio = Dio(BaseOptions(baseUrl: 'https://example.com'))
-        ..httpClientAdapter = adapter;
-      dio.interceptors.add(
-        RetryInterceptor(
-          dio: dio,
-          maxRetries: 2,
-          baseDelay: const Duration(milliseconds: 10),
-        ),
-      );
+    test(
+      'RetryInterceptor melakukan retry otomatis saat timeout sementara',
+      () async {
+        final adapter = CountingHttpAdapter(failFirstAttempt: true);
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.com'))
+          ..httpClientAdapter = adapter;
+        dio.interceptors.add(
+          RetryInterceptor(
+            dio: dio,
+            maxRetries: 2,
+            baseDelay: const Duration(milliseconds: 10),
+          ),
+        );
 
-      final response = await dio.get<List<dynamic>>('/posts');
-      expect(response.statusCode, 200);
-      expect(adapter.callCount, 2);
-    });
+        final response = await dio.get<List<dynamic>>('/posts');
+        expect(response.statusCode, 200);
+        expect(adapter.callCount, 2);
+      },
+    );
 
-    test('PaginatedPostsNotifier memuat halaman secara bertahap (pagination)', () async {
-      final fakeRepo = FakePaginatedPostRepository();
-      final container = ProviderContainer(
-        overrides: [postRepositoryProvider.overrideWithValue(fakeRepo)],
-      );
-      addTearDown(container.dispose);
+    test(
+      'PaginatedPostsNotifier memuat halaman secara bertahap (pagination)',
+      () async {
+        final fakeRepo = FakePaginatedPostRepository();
+        final container = ProviderContainer(
+          overrides: [postRepositoryProvider.overrideWithValue(fakeRepo)],
+        );
+        addTearDown(container.dispose);
 
-      // Panggil loadInitial secara eksplisit pada unit test
-      await container.read(paginatedPostsProvider.notifier).loadInitial();
+        // Panggil loadInitial secara eksplisit pada unit test
+        await container.read(paginatedPostsProvider.notifier).loadInitial();
 
-      var state = container.read(paginatedPostsProvider);
-      expect(state.items.length, 20);
-      expect(state.hasMore, isTrue);
-      expect(fakeRepo.requestedPages, [1]);
+        var state = container.read(paginatedPostsProvider);
+        expect(state.items.length, 20);
+        expect(state.hasMore, isTrue);
+        expect(fakeRepo.requestedPages, [1]);
 
-      await container.read(paginatedPostsProvider.notifier).loadMore();
-      state = container.read(paginatedPostsProvider);
-      expect(state.items.length, 40);
-      expect(fakeRepo.requestedPages, [1, 2]);
-    });
+        await container.read(paginatedPostsProvider.notifier).loadMore();
+        state = container.read(paginatedPostsProvider);
+        expect(state.items.length, 40);
+        expect(fakeRepo.requestedPages, [1, 2]);
+      },
+    );
   });
 }

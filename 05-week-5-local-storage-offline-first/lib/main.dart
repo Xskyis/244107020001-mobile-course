@@ -218,7 +218,9 @@ class _NotesTabState extends ConsumerState<NotesTab> {
     if (!isValidNoteTitle(raw)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Judul catatan tidak boleh kosong atau > 120 karakter.'),
+          content: Text(
+            'Judul catatan tidak boleh kosong atau > 120 karakter.',
+          ),
         ),
       );
       return;
@@ -273,9 +275,7 @@ class _NotesTabState extends ConsumerState<NotesTab> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Catatan offline'),
-        actions: [
-          _SyncBadgeButton(syncing: _syncing, onSync: _sync),
-        ],
+        actions: [_SyncBadgeButton(syncing: _syncing, onSync: _sync)],
       ),
       body: Column(
         children: [
@@ -286,9 +286,7 @@ class _NotesTabState extends ConsumerState<NotesTab> {
               controller: _searchController,
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: _SearchClearButton(
-                  controller: _searchController,
-                ),
+                suffixIcon: _SearchClearButton(controller: _searchController),
                 hintText: 'Cari judul atau isi catatan...',
                 isDense: true,
                 border: OutlineInputBorder(
@@ -389,9 +387,7 @@ class _SearchClearButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hasQuery = ref.watch(
-      searchQueryProvider.select((q) => q.isNotEmpty),
-    );
+    final hasQuery = ref.watch(searchQueryProvider.select((q) => q.isNotEmpty));
     if (!hasQuery) return const SizedBox.shrink();
     return IconButton(
       icon: const Icon(Icons.clear),
@@ -414,11 +410,7 @@ class _SearchEmptyState extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
-            Icons.search_off,
-            size: 48,
-            color: Colors.grey,
-          ),
+          const Icon(Icons.search_off, size: 48, color: Colors.grey),
           const SizedBox(height: 8),
           Text(
             'Tidak ada catatan yang cocok dengan "$query"',

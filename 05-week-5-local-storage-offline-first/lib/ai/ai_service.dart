@@ -24,8 +24,7 @@ class GeneratedNoteResult {
 
 class AiMissingKeyException implements Exception {
   const AiMissingKeyException([
-    this.message =
-        'Layanan AI cloud sedang tidak aktif. Gunakan Fallback Lokal untuk membuat draf catatan.',
+    this.message = 'Layanan AI cloud sedang tidak aktif. Gunakan Fallback Lokal untuk membuat draf catatan.',
   ]);
   final String message;
 
@@ -55,8 +54,7 @@ class AiQuotaExceededException implements Exception {
 
 class AiPrivacyException implements Exception {
   const AiPrivacyException([
-    this.message =
-        'Prompt terdeteksi mengandung data sensitif (API key/NIK/sandi). Hapus data sensitif sebelum mengirim ke AI.',
+    this.message = 'Prompt terdeteksi mengandung data sensitif (API key/NIK/sandi). Hapus data sensitif sebelum mengirim ke AI.',
   ]);
   final String message;
 
@@ -192,7 +190,9 @@ Aturan privasi & keamanan:
     final prefs = await _prefsProvider();
     final today = _todayKey();
     final savedDate = prefs.getString(_dailyDateKey);
-    final current = savedDate == today ? (prefs.getInt(_dailyCountKey) ?? 0) : 0;
+    final current = savedDate == today
+        ? (prefs.getInt(_dailyCountKey) ?? 0)
+        : 0;
     await prefs.setString(_dailyDateKey, today);
     await prefs.setInt(_dailyCountKey, current + 1);
   }
@@ -260,10 +260,7 @@ Aturan privasi & keamanan:
                 ],
               },
             ],
-            'generationConfig': {
-              'temperature': 0.4,
-              'maxOutputTokens': 512,
-            },
+            'generationConfig': {'temperature': 0.4, 'maxOutputTokens': 512},
           }),
         )
         .timeout(const Duration(seconds: 15));

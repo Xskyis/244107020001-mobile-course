@@ -179,10 +179,7 @@ class PaginatedPostsNotifier extends Notifier<PaginatedPostsState> {
       );
     } catch (e) {
       if (!ref.mounted) return;
-      final cached = await loadPostsCacheFirst(
-        repository,
-        forceOffline: true,
-      );
+      final cached = await loadPostsCacheFirst(repository, forceOffline: true);
       if (!ref.mounted) return;
       if (cached.isNotEmpty) {
         state = PaginatedPostsState(
@@ -387,11 +384,7 @@ class AiChatNotifier extends Notifier<AiChatState> {
     state = state.copyWith(
       messages: [
         ...state.messages,
-        ChatMessage(
-          isUser: false,
-          text: result.body,
-          generatedNote: result,
-        ),
+        ChatMessage(isUser: false, text: result.body, generatedNote: result),
       ],
       isGenerating: false,
       streamingPreview: '',

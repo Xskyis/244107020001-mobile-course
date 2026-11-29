@@ -13,4 +13,3 @@ List<Note> filterNotesByQuery(List<Note> notes, String query) {
     return titleMatch || bodyMatch;
   }).toList();
 }
-

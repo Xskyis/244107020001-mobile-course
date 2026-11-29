@@ -56,7 +56,24 @@
 !05-week-*/screenshots/**
 !05-week-*/test/
 !05-week-*/test/**
+!05-week-*/integration_test/
+!05-week-*/integration_test/**
 !05-week-*/README.md
+!05-week-*/pubspec.yaml
+!05-week-*/pubspec.lock
+!05-week-*/analysis_options.yaml
+!05-week-*/.env.example
+!05-week-*/android/
+!05-week-*/android/.gitignore
+!05-week-*/android/build.gradle.kts
+!05-week-*/android/gradle.properties
+!05-week-*/android/settings.gradle.kts
+!05-week-*/android/gradle/
+!05-week-*/android/gradle/**
+!05-week-*/android/app/
+!05-week-*/android/app/build.gradle.kts
+!05-week-*/android/app/src/
+!05-week-*/android/app/src/**
 
 !06-week-*/lib/
 !06-week-*/lib/**
@@ -124,6 +141,10 @@
 !13-week-*/screenshots/**
 !13-week-*/test/
 !13-week-*/test/**
+!13-week-*/.github/
+!13-week-*/.github/**
+!13-week-*/workflows/
+!13-week-*/workflows/**
 !13-week-*/README.md
 
 !14-week-*/lib/

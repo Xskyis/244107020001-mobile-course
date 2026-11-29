@@ -101,31 +101,32 @@ void main() {
   });
 
   group('Widget Test - NotesTab Interaksi, Validasi, & Error State', () {
-    testWidgets('menolak input kosong/spasi dan menampilkan SnackBar validasi', (
-      tester,
-    ) async {
-      final repo = FakeQaNoteRepository();
+    testWidgets(
+      'menolak input kosong/spasi dan menampilkan SnackBar validasi',
+      (tester) async {
+        final repo = FakeQaNoteRepository();
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [noteRepositoryProvider.overrideWithValue(repo)],
-          child: const MaterialApp(home: NotesTab()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [noteRepositoryProvider.overrideWithValue(repo)],
+            child: const MaterialApp(home: NotesTab()),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Belum ada catatan.'), findsOneWidget);
+        expect(find.text('Belum ada catatan.'), findsOneWidget);
 
-      await tester.enterText(find.byKey(const Key('add_note_field')), '   ');
-      await tester.tap(find.byKey(const Key('add_note_button')));
-      await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('add_note_field')), '   ');
+        await tester.tap(find.byKey(const Key('add_note_button')));
+        await tester.pumpAndSettle();
 
-      expect(repo.addCalls, 0);
-      expect(
-        find.text('Judul catatan tidak boleh kosong atau > 120 karakter.'),
-        findsOneWidget,
-      );
-    });
+        expect(repo.addCalls, 0);
+        expect(
+          find.text('Judul catatan tidak boleh kosong atau > 120 karakter.'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('menambahkan catatan valid dan menampilkannya di daftar', (
       tester,
@@ -152,7 +153,9 @@ void main() {
       expect(find.text('belum tersinkron'), findsOneWidget);
     });
 
-    testWidgets('menampilkan pesan error saat fetchNotes gagal', (tester) async {
+    testWidgets('menampilkan pesan error saat fetchNotes gagal', (
+      tester,
+    ) async {
       final repo = FakeQaNoteRepository(
         fetchError: Exception('Database corrupt'),
       );
@@ -165,10 +168,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.textContaining('Gagal membaca catatan:'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Gagal membaca catatan:'), findsOneWidget);
     });
   });
 }

@@ -93,22 +93,27 @@ void main() {
   });
 
   group('AiService Unit Tests', () {
-    test('parseGeneratedNote mem-parsing format JUDUL dan ISI dengan benar', () {
-      const raw = '''
+    test(
+      'parseGeneratedNote mem-parsing format JUDUL dan ISI dengan benar',
+      () {
+        const raw = '''
 JUDUL: Ringkasan Riverpod
 ISI:
 - Provider: menyimpan state immutable
 - Notifier: mengelola state reaktif
 ''';
-      final result = AiService.parseGeneratedNote(raw);
-      expect(result.title, 'Ringkasan Riverpod');
-      expect(result.body, contains('Provider: menyimpan state immutable'));
-      expect(result.body, contains('Notifier: mengelola state reaktif'));
-    });
+        final result = AiService.parseGeneratedNote(raw);
+        expect(result.title, 'Ringkasan Riverpod');
+        expect(result.body, contains('Provider: menyimpan state immutable'));
+        expect(result.body, contains('Notifier: mengelola state reaktif'));
+      },
+    );
 
     test('containsSensitiveData mendeteksi API key dan 16 digit NIK', () {
       expect(
-        AiService.containsSensitiveData('Kunci saya AIzaSyDummyKey123456789012345'),
+        AiService.containsSensitiveData(
+          'Kunci saya AIzaSyDummyKey123456789012345',
+        ),
         isTrue,
       );
       expect(
@@ -116,104 +121,124 @@ ISI:
         isTrue,
       );
       expect(
-        AiService.containsSensitiveData('Buatkan catatan kuliah Pemrograman Mobile'),
+        AiService.containsSensitiveData(
+          'Buatkan catatan kuliah Pemrograman Mobile',
+        ),
         isFalse,
       );
     });
 
-    test('generateNote memanggil API, menyimpan cache, dan menghitung kuota', () async {
-      var callCount = 0;
-      final mockClient = MockClient((request) async {
-        callCount++;
-        return http.Response(
-          jsonEncode({
-            'candidates': [
-              {
-                'content': {
-                  'parts': [
-                    {
-                      'text':
-                          'JUDUL: Catatan Flutter AI\nISI:\n- Gunakan flutter_secure_storage\n- Terapkan fallback offline',
-                    },
-                  ],
+    test(
+      'generateNote memanggil API, menyimpan cache, dan menghitung kuota',
+      () async {
+        var callCount = 0;
+        final mockClient = MockClient((request) async {
+          callCount++;
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {
+                        'text': 'JUDUL: Catatan Flutter AI\nISI:\n- Gunakan flutter_secure_storage\n- Terapkan fallback offline',
+                      },
+                    ],
+                  },
                 },
-              },
-            ],
+              ],
+            }),
+            200,
+          );
+        });
+
+        final service = AiService(
+          storage: InMemorySecureStorage({
+            AiService.apiKeyStorageKey: 'test-key',
           }),
-          200,
+          client: mockClient,
         );
-      });
 
-      final service = AiService(
-        storage: InMemorySecureStorage({AiService.apiKeyStorageKey: 'test-key'}),
-        client: mockClient,
-      );
+        final first = await service.generateNote('Buat catatan Flutter AI');
+        expect(first.title, 'Catatan Flutter AI');
+        expect(first.fromCache, isFalse);
+        expect(callCount, 1);
+        expect(await service.getDailyUsageCount(), 1);
 
-      final first = await service.generateNote('Buat catatan Flutter AI');
-      expect(first.title, 'Catatan Flutter AI');
-      expect(first.fromCache, isFalse);
-      expect(callCount, 1);
-      expect(await service.getDailyUsageCount(), 1);
+        final second = await service.generateNote('buat catatan flutter ai');
+        expect(second.fromCache, isTrue);
+        expect(callCount, 1);
+      },
+    );
 
-      final second = await service.generateNote('buat catatan flutter ai');
-      expect(second.fromCache, isTrue);
-      expect(callCount, 1);
-    });
+    test(
+      'generateNote melempar AiOfflineException saat forceOffline aktif',
+      () async {
+        final service = AiService(
+          storage: InMemorySecureStorage({
+            AiService.apiKeyStorageKey: 'test-key',
+          }),
+        );
 
-    test('generateNote melempar AiOfflineException saat forceOffline aktif', () async {
-      final service = AiService(
-        storage: InMemorySecureStorage({AiService.apiKeyStorageKey: 'test-key'}),
-      );
+        expect(
+          () => service.generateNote('Topik belajar', forceOffline: true),
+          throwsA(isA<AiOfflineException>()),
+        );
+      },
+    );
 
-      expect(
-        () => service.generateNote('Topik belajar', forceOffline: true),
-        throwsA(isA<AiOfflineException>()),
-      );
-    });
+    test(
+      'generateNote melempar AiMissingKeyException jika API key kosong',
+      () async {
+        final service = AiService(
+          storage: InMemorySecureStorage(),
+          envKeyProvider: () => '',
+        );
 
-    test('generateNote melempar AiMissingKeyException jika API key kosong', () async {
-      final service = AiService(
-        storage: InMemorySecureStorage(),
-        envKeyProvider: () => '',
-      );
+        expect(
+          () => service.generateNote('Topik belajar'),
+          throwsA(isA<AiMissingKeyException>()),
+        );
+      },
+    );
 
-      expect(
-        () => service.generateNote('Topik belajar'),
-        throwsA(isA<AiMissingKeyException>()),
-      );
-    });
-
-    test('generateNote memakai model gemini-flash-lite-latest dan fallback .env', () async {
-      Uri? calledUri;
-      final mockClient = MockClient((request) async {
-        calledUri = request.url;
-        return http.Response(
-          jsonEncode({
-            'candidates': [
-              {
-                'content': {
-                  'parts': [
-                    {'text': 'JUDUL: Tes Env\nISI:\n- Berhasil'},
-                  ],
+    test(
+      'generateNote memakai model gemini-flash-lite-latest dan fallback .env',
+      () async {
+        Uri? calledUri;
+        final mockClient = MockClient((request) async {
+          calledUri = request.url;
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': 'JUDUL: Tes Env\nISI:\n- Berhasil'},
+                    ],
+                  },
                 },
-              },
-            ],
-          }),
-          200,
+              ],
+            }),
+            200,
+          );
+        });
+
+        final service = AiService(
+          storage: InMemorySecureStorage(),
+          client: mockClient,
+          envKeyProvider: () => 'env-secret-key',
         );
-      });
 
-      final service = AiService(
-        storage: InMemorySecureStorage(),
-        client: mockClient,
-        envKeyProvider: () => 'env-secret-key',
-      );
-
-      final result = await service.generateNote('Tes Env');
-      expect(result.title, 'Tes Env');
-      expect(calledUri.toString(), contains('gemini-flash-lite-latest:generateContent'));
-      expect(calledUri?.queryParameters['key'], 'env-secret-key');
-    });
+        final result = await service.generateNote('Tes Env');
+        expect(result.title, 'Tes Env');
+        expect(
+          calledUri.toString(),
+          contains('gemini-flash-lite-latest:generateContent'),
+        );
+        expect(calledUri?.queryParameters['key'], 'env-secret-key');
+      },
+    );
   });
 
   group('AiChatScreen Widget Tests', () {
@@ -255,7 +280,10 @@ ISI:
         await tester.pumpAndSettle();
 
         expect(fakeRepo.savedNotes.length, 1);
-        expect(fakeRepo.savedNotes.first.title, contains('Checklist UAS Mobile'));
+        expect(
+          fakeRepo.savedNotes.first.title,
+          contains('Checklist UAS Mobile'),
+        );
         expect(find.text('Tersimpan'), findsOneWidget);
       },
     );

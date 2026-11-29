@@ -128,7 +128,9 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
                       }
                       final msg = messages[index];
                       if (msg.isUser) {
-                        return RepaintBoundary(child: _UserBubble(text: msg.text));
+                        return RepaintBoundary(
+                          child: _UserBubble(text: msg.text),
+                        );
                       }
                       if (msg.isError) {
                         return RepaintBoundary(
@@ -218,11 +220,7 @@ class _EmptyChatView extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       children: [
         const SizedBox(height: 16),
-        Icon(
-          Icons.auto_awesome,
-          size: 56,
-          color: theme.colorScheme.primary,
-        ),
+        Icon(Icons.auto_awesome, size: 56, color: theme.colorScheme.primary),
         const SizedBox(height: 12),
         Text(
           'Auto-Generate Notes dengan AI',
@@ -238,10 +236,7 @@ class _EmptyChatView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 24),
-        Text(
-          'Contoh prompt cepat:',
-          style: theme.textTheme.labelLarge,
-        ),
+        Text('Contoh prompt cepat:', style: theme.textTheme.labelLarge),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -406,10 +401,7 @@ class _AiNoteBubble extends StatelessWidget {
 }
 
 class _ErrorBubble extends StatelessWidget {
-  const _ErrorBubble({
-    required this.errorText,
-    this.onUseFallback,
-  });
+  const _ErrorBubble({required this.errorText, this.onUseFallback});
 
   final String errorText;
   final VoidCallback? onUseFallback;
