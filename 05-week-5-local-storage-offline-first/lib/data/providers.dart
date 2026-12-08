@@ -11,6 +11,11 @@ import 'repositories/note_repository.dart';
 import 'repositories/post_repository.dart';
 import 'search.dart';
 import 'sync.dart';
+import 'telemetry.dart';
+
+final telemetryServiceProvider = Provider<TelemetryService>(
+  (ref) => const FirebaseTelemetryService(),
+);
 
 final dioCacheInterceptorProvider = Provider<TtlCacheInterceptor>(
   (ref) => TtlCacheInterceptor(ttl: const Duration(seconds: 60)),

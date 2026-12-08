@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,6 +9,7 @@ import 'data/models/post.dart';
 import 'data/note_validation.dart';
 import 'data/providers.dart';
 import 'data/sync.dart';
+import 'data/telemetry.dart';
 import 'router.dart';
 import 'widgets/note_tile.dart';
 
@@ -20,6 +23,7 @@ Future<void> main() async {
   } catch (_) {
     // Abaikan bila .env tidak ditemukan pada environment test
   }
+  await initializeTelemetry();
   runApp(const ProviderScope(child: MyApp()));
 }
 
@@ -235,6 +239,11 @@ class _NotesTabState extends ConsumerState<NotesTab> {
       ).showSnackBar(SnackBar(content: Text('Catatan gagal disimpan: $error')));
       return;
     }
+    unawaited(
+      ref
+          .read(telemetryServiceProvider)
+          .logNoteCreated(offlineMode: ref.read(forceOfflineProvider)),
+    );
     _controller.clear();
     ref.invalidate(notesProvider);
     ref.invalidate(dirtyCountProvider);
@@ -258,6 +267,9 @@ class _NotesTabState extends ConsumerState<NotesTab> {
     setState(() => _syncing = false);
     ref.invalidate(notesProvider);
     ref.invalidate(dirtyCountProvider);
+    unawaited(
+      ref.read(telemetryServiceProvider).logNotesSynced(syncedCount: count),
+    );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -426,11 +438,68 @@ class _SearchEmptyState extends StatelessWidget {
 class SettingsTab extends ConsumerWidget {
   const SettingsTab({super.key});
 
+  Future<void> _sendBetaAnalytics(BuildContext context, WidgetRef ref) async {
+    await ref
+        .read(telemetryServiceProvider)
+        .logBetaFeedbackSent(screenName: 'settings');
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('Event beta_feedback_sent tercatat.')),
+      );
+  }
+
+  Future<void> _sendNonFatalError(BuildContext context, WidgetRef ref) async {
+    await ref
+        .read(telemetryServiceProvider)
+        .recordNonFatalError(
+          StateError('Beta telemetry verification non-fatal error'),
+          StackTrace.current,
+          reason: 'Manual beta telemetry check',
+        );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Non-fatal error uji dikirim ke Crashlytics.'),
+        ),
+      );
+  }
+
+  Future<void> _confirmTestCrash(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Konfirmasi Crash Uji'),
+        content: const Text(
+          'Picu crash uji Crashlytics sekarang? Gunakan hanya pada perangkat uji.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            key: const Key('confirm_test_crash_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Picu Crash'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      ref.read(telemetryServiceProvider).triggerTestCrash();
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final offline = ref.watch(forceOfflineProvider);
     final darkMode = ref.watch(themeModeProvider) == ThemeMode.dark;
     final lastOpened = ref.watch(lastOpenedProvider).value;
+    final telemetry = ref.watch(telemetryServiceProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan offline')),
       body: ListView(
@@ -453,6 +522,49 @@ class SettingsTab extends ConsumerWidget {
               title: const Text('Terakhir dibuka'),
               subtitle: Text(lastOpened.toLocal().toString()),
             ),
+          const Divider(),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              'Beta Monitoring & Telemetry',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.verified_outlined),
+            title: const Text('Versi Beta ($appReleaseVersion)'),
+            subtitle: Text(
+              'Channel: $appReleaseChannel • Firebase: '
+              '${telemetry.isFirebaseReady ? "Aktif" : "Offline / Test Mode"}',
+            ),
+          ),
+          ListTile(
+            key: const Key('send_analytics_event_tile'),
+            leading: const Icon(Icons.analytics_outlined),
+            title: const Text('Kirim Event Analytics (beta_feedback_sent)'),
+            subtitle: const Text(
+              'Mencatat event non-sensitif tanpa PII ke Firebase Analytics',
+            ),
+            onTap: () => _sendBetaAnalytics(context, ref),
+          ),
+          ListTile(
+            key: const Key('send_nonfatal_error_tile'),
+            leading: const Icon(Icons.bug_report_outlined),
+            title: const Text('Kirim Non-Fatal Error (Crashlytics)'),
+            subtitle: const Text(
+              'Memverifikasi pelaporan exception non-fatal ke Crashlytics',
+            ),
+            onTap: () => _sendNonFatalError(context, ref),
+          ),
+          ListTile(
+            key: const Key('trigger_fatal_crash_tile'),
+            leading: const Icon(Icons.warning_amber_rounded),
+            title: const Text('Simulasi Crash Fatal (Perangkat Uji)'),
+            subtitle: const Text(
+              'Menguji pelaporan crash fatal ke Firebase Crashlytics',
+            ),
+            onTap: () => _confirmTestCrash(context, ref),
+          ),
         ],
       ),
     );

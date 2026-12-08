@@ -153,6 +153,8 @@
 !14-week-*/screenshots/**
 !14-week-*/test/
 !14-week-*/test/**
+!14-week-*/docs/
+!14-week-*/docs/**
 !14-week-*/README.md
 
 !15-week-*/lib/
