@@ -72,6 +72,7 @@
 !05-week-*/android/gradle/**
 !05-week-*/android/app/
 !05-week-*/android/app/build.gradle.kts
+!05-week-*/android/app/proguard-rules.pro
 !05-week-*/android/app/src/
 !05-week-*/android/app/src/**
 
@@ -163,6 +164,8 @@
 !15-week-*/screenshots/**
 !15-week-*/test/
 !15-week-*/test/**
+!15-week-*/docs/
+!15-week-*/docs/**
 !15-week-*/README.md
 
 !16-week-*/lib/

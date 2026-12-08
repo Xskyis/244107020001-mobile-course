@@ -10,6 +10,9 @@ import 'prefs.dart';
 import 'repositories/note_repository.dart';
 import 'repositories/post_repository.dart';
 import 'search.dart';
+import 'security/app_config.dart';
+import 'security/secret_store.dart';
+import 'security/secure_http.dart';
 import 'sync.dart';
 import 'telemetry.dart';
 
@@ -17,17 +20,19 @@ final telemetryServiceProvider = Provider<TelemetryService>(
   (ref) => const FirebaseTelemetryService(),
 );
 
+final secretStoreProvider = Provider<SecretStore>(
+  (ref) => const SecureSecretStore(),
+);
+
 final dioCacheInterceptorProvider = Provider<TtlCacheInterceptor>(
   (ref) => TtlCacheInterceptor(ttl: const Duration(seconds: 60)),
 );
 
 final dioProvider = Provider<Dio>((ref) {
-  final dio = Dio(
-    BaseOptions(
-      baseUrl: 'https://jsonplaceholder.typicode.com',
-      connectTimeout: const Duration(seconds: 8),
-      receiveTimeout: const Duration(seconds: 8),
-    ),
+  final dio = buildPinnedDio(
+    baseUrl: AppConfig.apiBaseUrl,
+    connectTimeout: const Duration(seconds: 8),
+    receiveTimeout: const Duration(seconds: 8),
   );
   dio.interceptors.addAll([
     ref.watch(dioCacheInterceptorProvider),
@@ -184,18 +189,26 @@ class PaginatedPostsNotifier extends Notifier<PaginatedPostsState> {
       );
     } catch (e) {
       if (!ref.mounted) return;
-      final cached = await loadPostsCacheFirst(repository, forceOffline: true);
-      if (!ref.mounted) return;
-      if (cached.isNotEmpty) {
-        state = PaginatedPostsState(
-          items: cached,
-          page: 2,
-          isLoading: false,
-          hasMore: false,
+      try {
+        final cached = await loadPostsCacheFirst(
+          repository,
+          forceOffline: true,
         );
-      } else {
-        state = state.copyWith(isLoading: false, error: e.toString());
+        if (!ref.mounted) return;
+        if (cached.isNotEmpty) {
+          state = PaginatedPostsState(
+            items: cached,
+            page: 2,
+            isLoading: false,
+            hasMore: false,
+          );
+          return;
+        }
+      } catch (_) {
+        // Fallback ke error jaringan bila cache lokal belum terinisialisasi.
       }
+      if (!ref.mounted) return;
+      state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
 
@@ -257,7 +270,9 @@ Future<void> setDarkMode(WidgetRef ref, bool value) async {
   await writeDarkMode(value);
 }
 
-final aiServiceProvider = Provider<AiService>((ref) => AiService());
+final aiServiceProvider = Provider<AiService>(
+  (ref) => AiService(secretStore: ref.watch(secretStoreProvider)),
+);
 
 final hasApiKeyProvider = FutureProvider<bool>(
   (ref) => ref.watch(aiServiceProvider).hasApiKey(),

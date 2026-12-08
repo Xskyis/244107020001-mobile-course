@@ -1,9 +1,11 @@
+import 'dart:developer' as developer;
+
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 
-const String appReleaseVersion = '1.2.0+3';
+const String appReleaseVersion = '1.2.1+4';
 const String appReleaseChannel = 'beta-internal';
 
 /// Kontrak layanan telemetry aplikasi untuk Analytics dan Crashlytics.
@@ -152,7 +154,13 @@ final RegExp _bearerTokenPattern = RegExp(
   r'Bearer\s+[A-Za-z0-9\-._~+/]+=*',
   caseSensitive: false,
 );
+final RegExp _googHeaderKeyPattern = RegExp(
+  r'(x-goog-api-key\s*[:=]\s*)(\S+)',
+  caseSensitive: false,
+);
 final RegExp _googleApiKeyPattern = RegExp(r'AIza[0-9A-Za-z\-_]{20,}');
+final RegExp _secretKeyPattern = RegExp(r'sk-[0-9A-Za-z\-_]{20,}');
+final RegExp _nikOrCardPattern = RegExp(r'\b\d{16}\b');
 final RegExp _emailPattern = RegExp(
   r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}',
 );
@@ -165,14 +173,20 @@ final RegExp _userIdPattern = RegExp(
   caseSensitive: false,
 );
 
-/// Menyamarkan kredensial, token, API key, email, dan pengenal pengguna sebelum log dianalisis AI.
+/// Menyamarkan kredensial, token, API key, email, NIK/kartu 16-digit, dan pengenal pengguna sebelum log dianalisis AI.
 String sanitizeLogForAi(String rawLog) {
   var sanitized = rawLog;
   sanitized = sanitized.replaceAll(
     _bearerTokenPattern,
     'Bearer [REDACTED_TOKEN]',
   );
+  sanitized = sanitized.replaceAllMapped(
+    _googHeaderKeyPattern,
+    (match) => '${match.group(1)}[REDACTED_API_KEY]',
+  );
   sanitized = sanitized.replaceAll(_googleApiKeyPattern, '[REDACTED_API_KEY]');
+  sanitized = sanitized.replaceAll(_secretKeyPattern, '[REDACTED_SECRET_KEY]');
+  sanitized = sanitized.replaceAll(_nikOrCardPattern, '[REDACTED_ID_16]');
   sanitized = sanitized.replaceAll(_emailPattern, '[REDACTED_EMAIL]');
   sanitized = sanitized.replaceAllMapped(
     _querySecretPattern,
@@ -183,4 +197,11 @@ String sanitizeLogForAi(String rawLog) {
     (match) => '${match.group(1)}${match.group(2)}[REDACTED_UID]',
   );
   return sanitized;
+}
+
+/// Mencatat log diagnostik hanya pada mode debug dengan isi yang telah disamarkan.
+void logDebugRedacted(String message, {String name = 'app.security'}) {
+  if (kDebugMode) {
+    developer.log(sanitizeLogForAi(message), name: name);
+  }
 }

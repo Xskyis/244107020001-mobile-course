@@ -1,13 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'data/models/post.dart';
 import 'data/note_validation.dart';
 import 'data/providers.dart';
+import 'data/security/app_config.dart';
+import 'data/security/secure_http.dart';
 import 'data/sync.dart';
 import 'data/telemetry.dart';
 import 'router.dart';
@@ -18,11 +20,6 @@ Future<void> main() async {
   // Batasi ukuran imageCache di memori agar mencegah lonjakan konsumsi RAM.
   PaintingBinding.instance.imageCache.maximumSize = 100;
   PaintingBinding.instance.imageCache.maximumSizeBytes = 50 << 20;
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (_) {
-    // Abaikan bila .env tidak ditemukan pada environment test
-  }
   await initializeTelemetry();
   runApp(const ProviderScope(child: MyApp()));
 }
@@ -150,7 +147,9 @@ class _PostsTabState extends ConsumerState<PostsTab> {
           }
           if (postsState.error != null && postsState.items.isEmpty) {
             return Center(
-              child: Text('Gagal membaca cache: ${postsState.error}'),
+              child: Text(
+                'Gagal membaca cache: ${sanitizeErrorForUi(postsState.error!)}',
+              ),
             );
           }
           if (postsState.items.isEmpty) {
@@ -234,9 +233,11 @@ class _NotesTabState extends ConsumerState<NotesTab> {
       await ref.read(noteRepositoryProvider).add(content);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Catatan gagal disimpan: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Catatan gagal disimpan: ${sanitizeErrorForUi(error)}'),
+        ),
+      );
       return;
     }
     unawaited(
@@ -436,7 +437,46 @@ class _SearchEmptyState extends StatelessWidget {
 }
 
 class SettingsTab extends ConsumerWidget {
-  const SettingsTab({super.key});
+  const SettingsTab({super.key, this.showBetaDiagnostics});
+
+  final bool? showBetaDiagnostics;
+
+  Future<void> _configureApiKey(BuildContext context, WidgetRef ref) async {
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => const _ApiKeyDialog(),
+    );
+    if (value != null) {
+      await ref.read(aiServiceProvider).saveApiKey(value);
+      ref.invalidate(hasApiKeyProvider);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              value.isEmpty
+                  ? 'Kunci API dihapus dari secure storage.'
+                  : 'Kunci API disimpan aman ke secure storage.',
+            ),
+          ),
+        );
+    }
+  }
+
+  Future<void> _clearSensitiveData(BuildContext context, WidgetRef ref) async {
+    await ref.read(aiServiceProvider).clearApiKey();
+    ref.read(dioCacheInterceptorProvider).clear();
+    ref.invalidate(hasApiKeyProvider);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Kunci API dan cache jaringan berhasil dihapus.'),
+        ),
+      );
+  }
 
   Future<void> _sendBetaAnalytics(BuildContext context, WidgetRef ref) async {
     await ref
@@ -499,7 +539,10 @@ class SettingsTab extends ConsumerWidget {
     final offline = ref.watch(forceOfflineProvider);
     final darkMode = ref.watch(themeModeProvider) == ThemeMode.dark;
     final lastOpened = ref.watch(lastOpenedProvider).value;
+    final hasApiKey = ref.watch(hasApiKeyProvider).value ?? false;
     final telemetry = ref.watch(telemetryServiceProvider);
+    final diagnosticsVisible =
+        showBetaDiagnostics ?? (kDebugMode || AppConfig.enableBetaDiagnostics);
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan offline')),
       body: ListView(
@@ -526,6 +569,34 @@ class SettingsTab extends ConsumerWidget {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text(
+              'Keamanan & Privasi',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+          ListTile(
+            key: const Key('configure_ai_key_tile'),
+            leading: const Icon(Icons.vpn_key_outlined),
+            title: const Text('Kunci API AI (Secure Storage)'),
+            subtitle: Text(
+              hasApiKey
+                  ? 'Tersimpan terenkripsi di Keystore/Keychain'
+                  : 'Belum diatur (mode fallback offline aktif)',
+            ),
+            onTap: () => _configureApiKey(context, ref),
+          ),
+          ListTile(
+            key: const Key('clear_security_data_tile'),
+            leading: const Icon(Icons.cleaning_services_outlined),
+            title: const Text('Hapus Kunci AI & Cache Jaringan'),
+            subtitle: const Text(
+              'Menghapus kredensial lokal dan cache respons HTTP',
+            ),
+            onTap: () => _clearSensitiveData(context, ref),
+          ),
+          const Divider(),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
               'Beta Monitoring & Telemetry',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
@@ -538,35 +609,83 @@ class SettingsTab extends ConsumerWidget {
               '${telemetry.isFirebaseReady ? "Aktif" : "Offline / Test Mode"}',
             ),
           ),
-          ListTile(
-            key: const Key('send_analytics_event_tile'),
-            leading: const Icon(Icons.analytics_outlined),
-            title: const Text('Kirim Event Analytics (beta_feedback_sent)'),
-            subtitle: const Text(
-              'Mencatat event non-sensitif tanpa PII ke Firebase Analytics',
+          if (diagnosticsVisible) ...[
+            ListTile(
+              key: const Key('send_analytics_event_tile'),
+              leading: const Icon(Icons.analytics_outlined),
+              title: const Text('Kirim Event Analytics (beta_feedback_sent)'),
+              subtitle: const Text(
+                'Mencatat event non-sensitif tanpa PII ke Firebase Analytics',
+              ),
+              onTap: () => _sendBetaAnalytics(context, ref),
             ),
-            onTap: () => _sendBetaAnalytics(context, ref),
-          ),
-          ListTile(
-            key: const Key('send_nonfatal_error_tile'),
-            leading: const Icon(Icons.bug_report_outlined),
-            title: const Text('Kirim Non-Fatal Error (Crashlytics)'),
-            subtitle: const Text(
-              'Memverifikasi pelaporan exception non-fatal ke Crashlytics',
+            ListTile(
+              key: const Key('send_nonfatal_error_tile'),
+              leading: const Icon(Icons.bug_report_outlined),
+              title: const Text('Kirim Non-Fatal Error (Crashlytics)'),
+              subtitle: const Text(
+                'Memverifikasi pelaporan exception non-fatal ke Crashlytics',
+              ),
+              onTap: () => _sendNonFatalError(context, ref),
             ),
-            onTap: () => _sendNonFatalError(context, ref),
-          ),
-          ListTile(
-            key: const Key('trigger_fatal_crash_tile'),
-            leading: const Icon(Icons.warning_amber_rounded),
-            title: const Text('Simulasi Crash Fatal (Perangkat Uji)'),
-            subtitle: const Text(
-              'Menguji pelaporan crash fatal ke Firebase Crashlytics',
+            ListTile(
+              key: const Key('trigger_fatal_crash_tile'),
+              leading: const Icon(Icons.warning_amber_rounded),
+              title: const Text('Simulasi Crash Fatal (Perangkat Uji)'),
+              subtitle: const Text(
+                'Menguji pelaporan crash fatal ke Firebase Crashlytics',
+              ),
+              onTap: () => _confirmTestCrash(context, ref),
             ),
-            onTap: () => _confirmTestCrash(context, ref),
-          ),
+          ],
         ],
       ),
+    );
+  }
+}
+
+class _ApiKeyDialog extends StatefulWidget {
+  const _ApiKeyDialog();
+
+  @override
+  State<_ApiKeyDialog> createState() => _ApiKeyDialogState();
+}
+
+class _ApiKeyDialogState extends State<_ApiKeyDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Kunci API AI (Secure Storage)'),
+      content: TextField(
+        key: const Key('api_key_dialog_input'),
+        controller: _controller,
+        obscureText: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: const InputDecoration(
+          labelText: 'Gemini API Key',
+          hintText: 'Disimpan terenkripsi di Keystore/Keychain',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          key: const Key('save_api_key_dialog_button'),
+          onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

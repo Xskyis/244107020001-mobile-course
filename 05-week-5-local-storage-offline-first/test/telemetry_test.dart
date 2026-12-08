@@ -127,7 +127,7 @@ Request: https://example.internal/sync?token=secret123&password=pass456
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Versi Beta (1.2.0+3)'), findsOneWidget);
+        expect(find.text('Versi Beta ($appReleaseVersion)'), findsOneWidget);
 
         await tester.ensureVisible(
           find.byKey(const Key('send_analytics_event_tile')),
@@ -148,9 +148,13 @@ Request: https://example.internal/sync?token=secret123&password=pass456
           findsOneWidget,
         );
 
+        ScaffoldMessenger.of(tester.element(find.byType(SettingsTab)))
+            .hideCurrentSnackBar();
+        await tester.pumpAndSettle();
         await tester.ensureVisible(
           find.byKey(const Key('trigger_fatal_crash_tile')),
         );
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('trigger_fatal_crash_tile')));
         await tester.pumpAndSettle();
         expect(find.text('Konfirmasi Crash Uji'), findsOneWidget);

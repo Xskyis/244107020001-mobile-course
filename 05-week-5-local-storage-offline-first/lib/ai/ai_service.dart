@@ -1,9 +1,11 @@
 import 'dart:convert';
 
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/security/app_config.dart';
+import '../data/security/secret_store.dart';
 
 /// Hasil generasi catatan dari AI atau fallback lokal.
 class GeneratedNoteResult {
@@ -75,13 +77,18 @@ class AiApiException implements Exception {
 /// proteksi privasi, dan fallback offline.
 class AiService {
   AiService({
+    SecretStore? secretStore,
     FlutterSecureStorage? storage,
     http.Client? client,
     this.maxDailyRequests = 20,
     Future<SharedPreferences> Function()? prefsProvider,
     String? Function()? envKeyProvider,
     String? Function()? envModelProvider,
-  }) : _storage = storage ?? const FlutterSecureStorage(),
+  }) : _secretStore =
+           secretStore ??
+           (storage != null
+               ? SecureSecretStore(storage)
+               : const SecureSecretStore()),
        _client = client ?? http.Client(),
        _prefsProvider = prefsProvider ?? SharedPreferences.getInstance,
        _envKeyProvider = envKeyProvider ?? _defaultEnvKey,
@@ -98,11 +105,11 @@ class AiService {
   static String buildEndpoint(String model) =>
       '$_baseApiUrl/$model:generateContent';
 
-  static String? _defaultEnvKey() =>
-      dotenv.isInitialized ? dotenv.env['GEMINI_API_KEY'] : null;
+  static String? _defaultEnvKey() => AppConfig.geminiDevApiKey.trim().isEmpty
+      ? null
+      : AppConfig.geminiDevApiKey.trim();
 
-  static String? _defaultEnvModel() =>
-      dotenv.isInitialized ? dotenv.env['GEMINI_MODEL'] : null;
+  static String? _defaultEnvModel() => AppConfig.geminiModel;
 
   static const String systemPrompt = '''
 Kamu adalah asisten pembuat catatan cerdas untuk aplikasi mobile "Offline First Notes".
@@ -118,7 +125,7 @@ Aturan privasi & keamanan:
 - Jawab langsung sesuai format tanpa basa-basi pembuka atau penutup.
 ''';
 
-  final FlutterSecureStorage _storage;
+  final SecretStore _secretStore;
   final http.Client _client;
   final int maxDailyRequests;
   final Future<SharedPreferences> Function() _prefsProvider;
@@ -126,19 +133,13 @@ Aturan privasi & keamanan:
   final String? Function() _envModelProvider;
   final Map<String, GeneratedNoteResult> _cache = {};
 
-  /// Simpan API key secara aman ke FlutterSecureStorage.
-  Future<void> saveApiKey(String key) async {
-    final trimmed = key.trim();
-    if (trimmed.isEmpty) {
-      await _storage.delete(key: apiKeyStorageKey);
-      return;
-    }
-    await _storage.write(key: apiKeyStorageKey, value: trimmed);
-  }
+  /// Simpan API key secara aman ke SecretStore (Keystore / Keychain).
+  Future<void> saveApiKey(String key) =>
+      _secretStore.saveSecret(apiKeyStorageKey, key);
 
-  /// Baca API key dari FlutterSecureStorage, lalu fallback ke .env (GEMINI_API_KEY).
+  /// Baca API key dari SecretStore, lalu fallback ke `--dart-define` lokal bila ada.
   Future<String?> readApiKey() async {
-    final secureKey = (await _storage.read(key: apiKeyStorageKey))?.trim();
+    final secureKey = await _secretStore.readSecret(apiKeyStorageKey);
     if (secureKey != null && secureKey.isNotEmpty) {
       return secureKey;
     }
@@ -149,7 +150,7 @@ Aturan privasi & keamanan:
     return null;
   }
 
-  /// Ambil nama model aktif dari .env (GEMINI_MODEL) atau default gemini-flash-lite-latest.
+  /// Ambil nama model aktif dari konfigurasi `--dart-define` atau default.
   String get activeModel {
     final envModel = _envModelProvider()?.trim();
     return (envModel != null && envModel.isNotEmpty) ? envModel : defaultModel;
@@ -161,8 +162,8 @@ Aturan privasi & keamanan:
     return key != null && key.trim().isNotEmpty;
   }
 
-  /// Hapus API key dari secure storage.
-  Future<void> clearApiKey() => _storage.delete(key: apiKeyStorageKey);
+  /// Hapus API key dari SecretStore.
+  Future<void> clearApiKey() => _secretStore.deleteSecret(apiKeyStorageKey);
 
   /// Cek apakah input mengandung pola data sensitif sebelum dikirim ke cloud.
   static bool containsSensitiveData(String input) {
@@ -241,11 +242,14 @@ Aturan privasi & keamanan:
       throw const AiQuotaExceededException();
     }
 
-    final endpoint = buildEndpoint(activeModel);
+    final endpointUri = AppConfig.requireHttpsUri(buildEndpoint(activeModel));
     final response = await _client
         .post(
-          Uri.parse('$endpoint?key=${apiKey.trim()}'),
-          headers: {'Content-Type': 'application/json'},
+          endpointUri,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey.trim(),
+          },
           body: jsonEncode({
             'system_instruction': {
               'parts': [

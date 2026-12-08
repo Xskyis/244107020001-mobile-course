@@ -202,43 +202,43 @@ ISI:
       },
     );
 
-    test(
-      'generateNote memakai model gemini-flash-lite-latest dan fallback .env',
-      () async {
-        Uri? calledUri;
-        final mockClient = MockClient((request) async {
-          calledUri = request.url;
-          return http.Response(
-            jsonEncode({
-              'candidates': [
-                {
-                  'content': {
-                    'parts': [
-                      {'text': 'JUDUL: Tes Env\nISI:\n- Berhasil'},
-                    ],
-                  },
+    test('generateNote memakai model gemini-flash-lite-latest, fallback envKeyProvider, dan header x-goog-api-key', () async {
+      Uri? calledUri;
+      Map<String, String>? calledHeaders;
+      final mockClient = MockClient((request) async {
+        calledUri = request.url;
+        calledHeaders = request.headers;
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': 'JUDUL: Tes Env\nISI:\n- Berhasil'},
+                  ],
                 },
-              ],
-            }),
-            200,
-          );
-        });
-
-        final service = AiService(
-          storage: InMemorySecureStorage(),
-          client: mockClient,
-          envKeyProvider: () => 'env-secret-key',
+              },
+            ],
+          }),
+          200,
         );
+      });
 
-        final result = await service.generateNote('Tes Env');
-        expect(result.title, 'Tes Env');
-        expect(
-          calledUri.toString(),
-          contains('gemini-flash-lite-latest:generateContent'),
-        );
-        expect(calledUri?.queryParameters['key'], 'env-secret-key');
-      },
-    );
+      final service = AiService(
+        storage: InMemorySecureStorage(),
+        client: mockClient,
+        envKeyProvider: () => 'env-secret-key',
+      );
+
+      final result = await service.generateNote('Tes Env');
+      expect(result.title, 'Tes Env');
+      expect(
+        calledUri.toString(),
+        contains('gemini-flash-lite-latest:generateContent'),
+      );
+      expect(calledUri?.queryParameters.containsKey('key'), isFalse);
+      expect(calledHeaders?['x-goog-api-key'], 'env-secret-key');
+    });
   });
 
   group('AiChatScreen Widget Tests', () {
